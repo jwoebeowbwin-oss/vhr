@@ -1,0 +1,247 @@
+-- HORSE RACE X20 · compact · Venice
+if getgenv().V then pcall(function() getgenv().V:Destroy() end) end
+
+local P   = game:GetService("Players").LocalPlayer
+local RS  = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
+
+local CFG = { per = 50, delay = 0.35, cps = 150, guard = true }
+local tok = { t = 150, last = os.clock() }
+
+local function new(c, p, par)
+    local o = Instance.new(c)
+    for k, v in pairs(p or {}) do o[k] = v end
+    if par then o.Parent = par end
+    return o
+end
+
+local REM = {}
+local function index()
+    table.clear(REM)
+    local idx = RS:FindFirstChild("Packages")
+    idx = idx and idx:FindFirstChild("_Index")
+    if not idx then return 0 end
+    for _, p in ipairs(idx:GetChildren()) do
+        local k = p:FindFirstChild("knit")
+        local s = k and k:FindFirstChild("Services")
+        if s then for _, sv in ipairs(s:GetChildren()) do
+            local re = sv:FindFirstChild("RE")
+            if re then for _, r in ipairs(re:GetChildren()) do
+                if r:IsA("RemoteEvent") or r:IsA("RemoteFunction") then
+                    table.insert(REM, { n = r.Name, r = r, l = (sv.Name .. "." .. r.Name):lower() })
+                end
+            end end
+        end end
+    end
+    return #REM
+end
+
+local function match(...)
+    local out, seen = {}, {}
+    for _, kw in ipairs({...}) do for _, x in ipairs(REM) do
+        if not seen[x] and x.l:find(kw, 1, true) then seen[x] = true; table.insert(out, x) end
+    end end
+    return out
+end
+
+local function take()
+    if not CFG.guard then return true end
+    if tok.t >= 1 then tok.t -= 1; return true end
+    return false
+end
+
+local function fire(r, a)
+    if not r or not r.Parent then return end
+    pcall(function()
+        if r:IsA("RemoteEvent") then r:FireServer(table.unpack(a))
+        else r:InvokeServer(table.unpack(a)) end
+    end)
+    task.wait(math.random(15, 50) / 1000)
+end
+
+local status
+local target
+local PAT = {
+    function() return {} end,
+    function() return {"Finish"} end,
+    function() return {1} end,
+    function() return {"Finish", 1} end,
+}
+
+local function wins()
+    local ls = P:FindFirstChild("leaderstats")
+    if ls then for _, n in ipairs({"Wins", "Win", "TotalWins"}) do
+        local v = ls:FindFirstChild(n)
+        if v then return v.Value end
+    end end
+end
+
+local function learn()
+    local c = match("win", "race", "finish")
+    if #c == 0 then status.Text = "no win remote" return end
+    local before = wins()
+    if not before then target = { r = c[1].r, a = PAT[1] }; status.Text = "blind lock " .. c[1].n; return end
+    for _, x in ipairs(c) do for _, p in ipairs(PAT) do
+        fire(x.r, p())
+        task.wait(0.15)
+        local now = wins()
+        if now and now > before then target = { r = x.r, a = p }; status.Text = "locked " .. x.n; return end
+    end end
+    status.Text = "relock failed — manual"
+end
+
+-- GUI
+local gui = new("ScreenGui", { Name = "V", ResetOnSpawn = false, IgnoreGuiInset = true }, P:WaitForChild("PlayerGui"))
+getgenv().V = gui
+local vp = workspace.CurrentCamera.ViewportSize
+
+local m = new("Frame", {
+    Size = UDim2.fromOffset(300, 236),
+    Position = UDim2.fromOffset((vp.X - 300) / 2, (vp.Y - 236) / 2),
+    BackgroundColor3 = Color3.fromRGB(14, 15, 17),
+    BorderSizePixel = 0, ClipsDescendants = true,
+}, gui)
+new("UICorner", { CornerRadius = UDim.new(0, 8) }, m)
+new("UIStroke", { Color = Color3.fromRGB(40, 44, 50), Thickness = 1 }, m)
+
+local bar = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundColor3 = Color3.fromRGB(24, 26, 30), BorderSizePixel = 0 }, m)
+new("TextLabel", {
+    Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1,
+    Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = Color3.fromRGB(150, 240, 90),
+    TextXAlignment = Enum.TextXAlignment.Left, Text = "HORSE RACE X20",
+}, bar)
+
+local function barBtn(t, x, cb)
+    local b = new("TextButton", {
+        Size = UDim2.fromOffset(20, 18), Position = UDim2.new(1, x, 0.5, -9),
+        BackgroundColor3 = Color3.fromRGB(35, 38, 43), AutoButtonColor = false,
+        Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = Color3.fromRGB(230, 235, 240), Text = t,
+    }, bar)
+    new("UICorner", { CornerRadius = UDim.new(0, 4) }, b)
+    b.MouseButton1Click:Connect(cb)
+end
+
+local body = new("Frame", { Size = UDim2.new(1, -16, 1, -38), Position = UDim2.fromOffset(8, 30), BackgroundTransparency = 1 }, m)
+new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, body)
+
+local function tg(text, def, cb)
+    local b = new("TextButton", {
+        Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = Color3.fromRGB(30, 33, 38),
+        AutoButtonColor = false, Font = Enum.Font.GothamBold, TextSize = 11,
+        TextColor3 = Color3.fromRGB(230, 235, 240), Text = "",
+    }, body)
+    new("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+    local s = def
+    local function r()
+        b.Text = text .. (s and "   ON" or "   OFF")
+        b.TextColor3 = s and Color3.fromRGB(150, 240, 90) or Color3.fromRGB(230, 235, 240)
+    end
+    r()
+    b.MouseButton1Click:Connect(function() s = not s; r(); cb(s) end)
+end
+
+local winOn, trainOn, nextWin, nextTrain = false, false, 0, 0
+
+tg("WIN MULTIPLIER", false, function(v) winOn = v; if v and not target then task.spawn(learn) end end)
+
+local row = new("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1 }, body)
+new("TextLabel", {
+    Size = UDim2.new(1, -56, 1, 0), BackgroundTransparency = 1, Font = Enum.Font.Gotham,
+    TextSize = 11, TextColor3 = Color3.fromRGB(230, 235, 240), TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "wins per cycle",
+}, row)
+local box = new("TextBox", {
+    Size = UDim2.fromOffset(50, 20), Position = UDim2.new(1, 0, 0, 2), AnchorPoint = Vector2.new(1, 0),
+    BackgroundColor3 = Color3.fromRGB(30, 33, 38), Font = Enum.Font.GothamBold, TextSize = 11,
+    TextColor3 = Color3.fromRGB(150, 240, 90), Text = "50", ClearTextOnFocus = false,
+}, row)
+new("UICorner", { CornerRadius = UDim.new(0, 4) }, box)
+box.FocusLost:Connect(function()
+    local n = tonumber(box.Text)
+    CFG.per = n and math.clamp(math.floor(n), 1, 1000) or 50
+    box.Text = tostring(CFG.per)
+end)
+
+tg("AUTO TRAIN", false, function(v) trainOn = v end)
+
+local relock = new("TextButton", {
+    Size = UDim2.new(1, 0, 0, 24), BackgroundColor3 = Color3.fromRGB(150, 240, 90),
+    AutoButtonColor = false, Font = Enum.Font.GothamBold, TextSize = 11,
+    TextColor3 = Color3.fromRGB(14, 15, 17), Text = "RE-LOCK WIN REMOTE",
+}, body)
+new("UICorner", { CornerRadius = UDim.new(0, 5) }, relock)
+relock.MouseButton1Click:Connect(function() target = nil; task.spawn(learn) end)
+
+local idxBtn = new("TextButton", {
+    Size = UDim2.new(1, 0, 0, 22), BackgroundColor3 = Color3.fromRGB(30, 33, 38),
+    AutoButtonColor = false, Font = Enum.Font.Gotham, TextSize = 10,
+    TextColor3 = Color3.fromRGB(200, 206, 214), Text = "RE-INDEX REMOTES",
+}, body)
+new("UICorner", { CornerRadius = UDim.new(0, 5) }, idxBtn)
+
+status = new("TextLabel", {
+    Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Font = Enum.Font.Gotham,
+    TextSize = 9, TextColor3 = Color3.fromRGB(130, 138, 148),
+    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Text = "idle",
+}, body)
+
+-- drag / minimize / resize
+local drag, ds, sp = false, nil, nil
+bar.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        drag, ds, sp = true, i.Position, m.Position
+        i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then drag = false end end)
+    end
+end)
+UIS.InputChanged:Connect(function(i)
+    if not drag then return end
+    if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+    local d = i.Position - ds
+    local v = workspace.CurrentCamera.ViewportSize
+    m.Position = UDim2.fromOffset(math.clamp(sp.X.Offset + d.X, -140, v.X - 60), math.clamp(sp.Y.Offset + d.Y, 0, v.Y - 30))
+end)
+
+local min, keep = false, m.Size
+barBtn("–", -46, function()
+    if min then m.Size = keep; body.Visible = true; min = false
+    else keep = m.Size; m.Size = UDim2.fromOffset(m.AbsoluteSize.X, 26); body.Visible = false; min = true end
+end)
+barBtn("×", -24, function() gui.Enabled = false end)
+
+local resz, rs, rz = false, nil, nil
+local grip = new("Frame", { Size = UDim2.fromOffset(16, 16), Position = UDim2.new(1, -16, 1, -16), BackgroundTransparency = 1 }, m)
+new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = Color3.fromRGB(120, 128, 138), Text = "◢" }, grip)
+grip.InputBegan:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+        resz, rs, rz = true, i.Position, m.AbsoluteSize
+    end
+end)
+UIS.InputChanged:Connect(function(i)
+    if not resz then return end
+    if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+    local d = i.Position - rs
+    m.Size = UDim2.fromOffset(math.clamp(rz.X + d.X, 240, 560), math.clamp(rz.Y + d.Y, 180, 500))
+end)
+UIS.InputEnded:Connect(function(i)
+    if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then resz = false end
+end)
+
+-- loop
+Run.Heartbeat:Connect(function()
+    local now = os.clock()
+    tok.t = math.min(CFG.cps, tok.t + (now - tok.last) * CFG.cps)
+    tok.last = now
+    if winOn and now >= nextWin then
+        nextWin = now + CFG.delay
+        if not target then learn() end
+        if target then for _ = 1, CFG.per do if not take() then break end; fire(target.r, target.a()) end end
+    end
+    if trainOn and now >= nextTrain then
+        nextTrain = now + 0.5
+        for _, x in ipairs(match("train", "sprint", "gym")) do if take() then fire(x.r, {}) end end
+    end
+end)
+
+idxBtn.MouseButton1Click:Connect(function() status.Text = index() .. " remotes" end)
+status.Text = index() .. " remotes — flip WIN MULTIPLIER"
